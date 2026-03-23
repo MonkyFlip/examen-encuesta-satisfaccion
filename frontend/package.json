@@ -1,7 +1,6 @@
 {
   "name": "encuesta-frontend",
   "version": "1.0.0",
-  "description": "Frontend Next.js para Encuesta de Satisfacción",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -26,7 +25,5 @@
     "postcss": "^8.4.39",
     "autoprefixer": "^10.4.19"
   },
-  "engines": {
-    "node": ">=18.0.0"
-  }
+  "engines": { "node": ">=18.0.0" }
 }

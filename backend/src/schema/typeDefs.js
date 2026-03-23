@@ -1,44 +1,50 @@
 // src/schema/typeDefs.js
 // ------------------------------------------------------------
-// Define el contrato de la API GraphQL:
-//  - Tipo Encuesta (respuesta)
-//  - Input EncuestaInput (datos para crear)
-//  - Query: listar y buscar encuestas
-//  - Mutation: crear encuesta
+// Contrato de la API GraphQL.
+// Incluye los dos tipos: Servicio y Encuesta.
 // ------------------------------------------------------------
 
 export const typeDefs = `#graphql
 
-  # ── Tipo principal ─────────────────────────────────────────
+  # ── Tipo Servicio ───────────────────────────────────────────
+  type Servicio {
+    id_servicio:     ID!
+    nombre_servicio: String!
+    categoria:       String!
+    responsable:     String!
+    fecha_alta:      String!
+    activo:          Boolean!
+  }
+
+  # ── Tipo Encuesta (incluye datos del servicio relacionado) ──
   type Encuesta {
     id:                      ID!
+    id_servicio:             Int!
+    nombre_servicio:         String!   # JOIN con tabla servicios
+
     nombre:                  String!
     correo:                  String!
     telefono:                String!
-    servicio_utilizado:      String!
     fecha_servicio:          String!
 
-    # Calificaciones (escala 1-5)
     calidad_servicio:        Int!
     tiempo_atencion:         Int!
     amabilidad_personal:     Int!
     facilidad_uso:           Int!
     probabilidad_recomendar: Int!
 
-    # Texto libre (opcionales)
     comentarios:             String
     sugerencias:             String
-
-    # Auditoría
     creado_en:               String!
   }
 
   # ── Input para crear encuesta ───────────────────────────────
   input EncuestaInput {
+    id_servicio:             Int!     # FK a tabla servicios
+
     nombre:                  String!
     correo:                  String!
     telefono:                String!
-    servicio_utilizado:      String!
     fecha_servicio:          String!
 
     calidad_servicio:        Int!
@@ -53,16 +59,13 @@ export const typeDefs = `#graphql
 
   # ── Queries ─────────────────────────────────────────────────
   type Query {
-    # Devuelve todas las encuestas registradas
-    encuestas: [Encuesta!]!
-
-    # Devuelve una encuesta por ID (null si no existe)
-    encuesta(id: ID!): Encuesta
+    servicios:            [Servicio!]!        # servicios activos
+    encuestas:            [Encuesta!]!        # todas las encuestas
+    encuesta(id: ID!):    Encuesta            # una encuesta por ID
   }
 
   # ── Mutations ───────────────────────────────────────────────
   type Mutation {
-    # Registra una nueva encuesta y retorna el registro creado
     crearEncuesta(input: EncuestaInput!): Encuesta!
   }
 `;

@@ -1,175 +1,123 @@
-# 📋 Encuesta de Satisfacción — Full Stack
+# 📋 Encuesta de Satisfacción — Full Stack con Docker
 
-Aplicación web completa para registrar encuestas de satisfacción.  
-**Backend:** Node.js + Apollo Server (GraphQL) + MariaDB  
-**Frontend:** Next.js 14 + React + Tailwind CSS
-
----
-
-## ⚡ Requisitos previos
-
-Asegúrate de tener instalado:
-
-| Herramienta | Versión mínima | Verificar con |
-|---|---|---|
-| Node.js | 18+ | `node -v` |
-| npm | 9+ | `npm -v` |
-| MariaDB o MySQL | 10.5+ / 8.0+ | `mysql --version` |
-
-> MariaDB/MySQL debe estar **corriendo** antes de iniciar el backend.
+Backend GraphQL + Frontend Next.js + SQL Server 2022, todo en contenedores.
+**Un solo comando levanta los 3 servicios.**
 
 ---
 
-## 🚀 Configuración rápida
+## ⚡ Requisito único
 
-### 1 — Clonar el repositorio
+**Docker Desktop** instalado y corriendo.
+- Windows/Mac: https://www.docker.com/products/docker-desktop
 
 ```bash
-git clone https://github.com/tu-usuario/encuesta-satisfaccion.git
-cd encuesta-satisfaccion
+docker -v   # debe responder con la versión
 ```
 
 ---
 
-### 2 — Configurar el Backend
+## 🚀 Levantar el proyecto
+
+Desde la raíz del proyecto (donde está docker-compose.yml):
 
 ```bash
-cd backend
+docker-compose up --build
 ```
 
-**Instalar dependencias:**
-```bash
-npm install
+Primera vez: descarga imágenes y construye (~3-5 min).
+Veces siguientes: solo unos segundos.
+
+Cuando veas esto, todo está listo:
+
+```
+encuesta_backend  | ✅  Base de datos "encuesta_db" lista.
+encuesta_backend  | ✅  Tabla "servicios" lista.
+encuesta_backend  | ✅  Tabla "encuestas_satisfaccion" lista.
+encuesta_backend  | 🚀  GraphQL API lista en: http://0.0.0.0:4000/
+encuesta_frontend | ▲ Next.js ready on http://0.0.0.0:3000
 ```
 
-**Crear el archivo de entorno:**
-```bash
-cp .env.example .env
-```
+### URLs de acceso
 
-**Editar `.env` con tus credenciales de base de datos:**
-```env
-PORT=4000
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=tu_password_aqui
-DB_NAME=encuesta_db
-NODE_ENV=development
-```
-
-**Iniciar el servidor:**
-```bash
-npm run dev
-```
-
-✅ El servidor crea la base de datos y la tabla automáticamente al arrancar.  
-✅ API GraphQL disponible en: `http://localhost:4000`
+| Servicio | URL |
+|---|---|
+| Frontend | http://localhost:3000 |
+| Backend GraphQL | http://localhost:4000 |
+| SQL Server | localhost:1433 · usuario: sa · pass: Encuesta@1234 |
 
 ---
 
-### 3 — Configurar el Frontend
-
-Abre una **nueva terminal** y desde la raíz del proyecto:
+## 🛑 Comandos esenciales
 
 ```bash
-cd frontend
+# Levantar en segundo plano
+docker-compose up --build -d
+
+# Ver logs
+docker-compose logs -f
+
+# Ver logs de un servicio
+docker-compose logs -f backend
+
+# Detener (datos conservados)
+docker-compose down
+
+# Detener y borrar datos de BD
+docker-compose down -v
+
+# Estado de los contenedores
+docker-compose ps
 ```
-
-**Instalar dependencias:**
-```bash
-npm install
-```
-
-**Crear el archivo de entorno:**
-```bash
-cp .env.example .env.local
-```
-
-El archivo `.env.local` ya viene configurado para desarrollo local:
-```env
-NEXT_PUBLIC_GRAPHQL_URL=http://localhost:4000/
-```
-
-> Solo cambia esta URL si el backend corre en un puerto o host diferente.
-
-**Iniciar la aplicación:**
-```bash
-npm run dev
-```
-
-✅ Frontend disponible en: `http://localhost:3000`
 
 ---
 
-## 📁 Estructura del proyecto
+## 📁 Estructura
 
 ```
 encuesta-satisfaccion/
+├── docker-compose.yml      ← orquesta los 3 contenedores
 ├── backend/
-│   ├── src/
-│   │   ├── config/         → Variables de entorno
-│   │   ├── database/       → Conexión e inicialización de MariaDB
-│   │   ├── models/         → Queries SQL y validaciones
-│   │   ├── resolvers/      → Resolvers GraphQL
-│   │   └── schema/         → TypeDefs GraphQL
-│   ├── .env.example
-│   └── package.json
-│
+│   ├── Dockerfile
+│   ├── .dockerignore
+│   └── src/
+│       ├── config/         → variables de entorno
+│       ├── database/       → conexión + inicialización automática
+│       ├── models/         → queries SQL + validaciones
+│       ├── resolvers/      → resolvers GraphQL
+│       └── schema/         → typeDefs GraphQL
 └── frontend/
-    ├── app/                → Páginas (Next.js App Router)
-    │   └── confirmacion/   → Página de éxito tras enviar encuesta
-    ├── components/         → Formulario, campos, rating, progress bar
-    ├── services/           → Cliente GraphQL
-    ├── .env.example
-    └── package.json
+    ├── Dockerfile
+    ├── .dockerignore
+    ├── next.config.mjs     → output: standalone (requerido para Docker)
+    ├── app/                → páginas Next.js
+    ├── components/         → formulario, rating, progreso
+    └── services/           → cliente GraphQL
 ```
 
 ---
 
-## 🔁 Flujo de la aplicación
+## ⚙️ Cómo se comunican los contenedores
 
 ```
-Usuario llena el formulario (localhost:3000)
-        ↓
-Validación en el frontend
-        ↓
-Mutation GraphQL → Apollo Server (localhost:4000)
-        ↓
-Validación en el backend → INSERT en MariaDB
-        ↓
-Redirige a /confirmacion con número de referencia
+  Navegador
+    │
+    ├─► localhost:3000 ──► [frontend]  Next.js
+    │                           │ llama a localhost:4000 (desde el browser)
+    └─► localhost:4000 ──► [backend]   Apollo Server
+                                │ conecta a sqlserver:1433 (red interna Docker)
+                           [sqlserver] SQL Server 2022
 ```
-
----
-
-## 🛠️ Scripts disponibles
-
-### Backend
-| Comando | Descripción |
-|---|---|
-| `npm run dev` | Modo desarrollo con hot-reload |
-| `npm start` | Modo producción |
-
-### Frontend
-| Comando | Descripción |
-|---|---|
-| `npm run dev` | Modo desarrollo |
-| `npm run build` | Compilar para producción |
-| `npm start` | Servir build de producción |
 
 ---
 
 ## ❓ Problemas frecuentes
 
-**`Error: connect ECONNREFUSED`**  
-→ MariaDB/MySQL no está corriendo. Inícialo y vuelve a intentar.
+**El backend dice "SQL Server no está listo aún"**
+→ Normal. SQL Server tarda ~30-60s. El backend reintenta automáticamente hasta 15 veces.
 
-**`Access denied for user`**  
-→ Revisa `DB_USER` y `DB_PASSWORD` en `backend/.env`.
+**port 1433/3000/4000 already in use**
+→ Otro proceso usa ese puerto. Cambia el puerto del host en docker-compose.yml:
+  `"3001:3000"` sirve el frontend en localhost:3001.
 
-**`Failed to fetch` en el frontend**  
-→ Verifica que el backend esté corriendo en el puerto indicado en `NEXT_PUBLIC_GRAPHQL_URL`.
-
-**Puerto 4000 o 3000 ocupado**  
-→ Cambia `PORT` en `backend/.env` y actualiza `NEXT_PUBLIC_GRAPHQL_URL` en `frontend/.env.local` según corresponda.
+**Quiero ver la BD con SSMS o Azure Data Studio**
+→ Conecta a: localhost,1433 · usuario: sa · contraseña: Encuesta@1234

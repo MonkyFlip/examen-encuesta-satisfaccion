@@ -1,7 +1,7 @@
 {
   "name": "encuesta-backend",
   "version": "1.0.0",
-  "description": "API GraphQL para Encuesta de Satisfacción — Apollo Server + MariaDB",
+  "description": "API GraphQL — Encuesta de Satisfacción con SQL Server",
   "main": "src/index.js",
   "type": "module",
   "scripts": {
@@ -12,7 +12,7 @@
     "@apollo/server": "^4.11.0",
     "dotenv": "^16.4.5",
     "graphql": "^16.9.0",
-    "mysql2": "^3.11.0"
+    "mssql": "^11.0.1"
   },
   "engines": {
     "node": ">=18.0.0"

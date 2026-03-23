@@ -3,45 +3,33 @@ const config = {
   content: [
     './app/**/*.{js,jsx,ts,tsx}',
     './components/**/*.{js,jsx,ts,tsx}',
-    './pages/**/*.{js,jsx,ts,tsx}',
   ],
   theme: {
     extend: {
       fontFamily: {
         sans:    ['var(--font-body)', 'sans-serif'],
-        display: ['var(--font-display)', 'sans-serif'],
+        display: ['var(--font-display)', 'serif'],
       },
       colors: {
         brand: {
-          50:  '#f0f7ff',
-          100: '#e0effe',
-          200: '#bae0fd',
-          300: '#7dc8fb',
-          400: '#38aaf5',
-          500: '#0e8fe1',
-          600: '#026fbe',
-          700: '#03599a',
-          800: '#074b7f',
-          900: '#0c3f6a',
-          950: '#082849',
-        },
-        surface: {
-          DEFAULT: '#ffffff',
-          subtle:  '#f8fafc',
-          muted:   '#f1f5f9',
+          50:  '#f0f4ff',
+          100: '#e0e9ff',
+          200: '#c0d0ff',
+          300: '#8fa8ff',
+          400: '#5b7bff',
+          500: '#3355ff',
+          600: '#1a38f0',
+          700: '#1228d6',
+          800: '#1221ae',
+          900: '#141f87',
+          950: '#0d1352',
         },
       },
       boxShadow: {
-        card:  '0 1px 3px 0 rgb(0 0 0 / .06), 0 1px 2px -1px rgb(0 0 0 / .04)',
-        focus: '0 0 0 3px rgb(14 143 225 / .25)',
-      },
-      borderRadius: {
-        xl:  '0.875rem',
-        '2xl': '1.25rem',
+        card: '0 1px 3px 0 rgb(0 0 0 / .06), 0 1px 2px -1px rgb(0 0 0 / .04)',
       },
     },
   },
   plugins: [],
 };
-
 export default config;

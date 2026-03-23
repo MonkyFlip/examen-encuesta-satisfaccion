@@ -1,36 +1,77 @@
 // src/database/connection.js
 // ------------------------------------------------------------
-// Crea y exporta un pool de conexiones a MariaDB/MySQL
-// usando mysql2 con soporte de Promesas.
-// El pool reutiliza conexiones para mejor rendimiento.
+// Pool de conexiones a SQL Server usando mssql.
+// Configurado para funcionar con SQL Server local.
 // ------------------------------------------------------------
 
-import mysql from 'mysql2/promise';
+import sql from 'mssql';
 import { dbConfig } from '../config/env.js';
 
-// createPool crea hasta `connectionLimit` conexiones simultáneas
-const pool = mysql.createPool({
-  host:            dbConfig.host,
-  port:            dbConfig.port,
-  user:            dbConfig.user,
-  password:        dbConfig.password,
-  database:        dbConfig.name,
-  connectionLimit: 10,          // máximo de conexiones simultáneas
-  waitForConnections: true,     // espera si el pool está lleno
-  queueLimit: 0,                // cola ilimitada
-  charset: 'utf8mb4',
-});
+function buildConfig(database = 'master') {
+  const opts = {
+    encrypt:                false,  // false para SQL Server local sin SSL
+    trustServerCertificate: true,   // requerido en entornos locales/dev
+    enableArithAbort:       true,
+    connectTimeout:         30000,
+    requestTimeout:         30000,
+  };
 
-// Verificar la conexión al arrancar el servidor
+  // Si se especificó instancia (ej: SQLEXPRESS), agregarla
+  if (dbConfig.instance) {
+    opts.instanceName = dbConfig.instance;
+  }
+
+  const base = {
+    server:   dbConfig.host,
+    database,
+    options:  opts,
+    pool: {
+      max: 10,
+      min: 0,
+      idleTimeoutMillis:    30000,
+      acquireTimeoutMillis: 30000,
+    },
+  };
+
+  if (dbConfig.windowsAuth) {
+    // Autenticación Windows (Integrated Security)
+    return { ...base, options: { ...opts, trustedConnection: true } };
+  }
+
+  // Autenticación SQL (usuario + contraseña)
+  return { ...base, user: dbConfig.user, password: dbConfig.password, port: dbConfig.port };
+}
+
+// Singleton del pool (apunta a la BD de la app)
+let pool = null;
+
+export async function getPool() {
+  if (pool) return pool;
+
+  pool = await new sql.ConnectionPool(buildConfig(dbConfig.name)).connect();
+
+  pool.on('error', (err) => {
+    console.error('Pool error:', err.message);
+    pool = null;
+  });
+
+  return pool;
+}
+
 export async function testConnection() {
   try {
-    const conn = await pool.getConnection();
-    console.log('✅  Conexión a MariaDB/MySQL establecida correctamente.');
-    conn.release();
+    const p = await getPool();
+    await p.request().query('SELECT 1 AS ok');
+    console.log('✅  Conexión a SQL Server verificada.');
   } catch (err) {
-    console.error('❌  Error al conectar con la base de datos:', err.message);
-    process.exit(1); // Detener el proceso si no hay BD
+    console.error('❌  Error al conectar con SQL Server:', err.message);
+    process.exit(1);
   }
 }
 
-export default pool;
+// Helper: crear conexión directa (sin pool) a una BD específica
+export async function createDirectConnection(database) {
+  return sql.connect(buildConfig(database));
+}
+
+export { sql };

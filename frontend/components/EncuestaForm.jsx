@@ -1,29 +1,28 @@
 // components/EncuestaForm.jsx
 // ------------------------------------------------------------
 // Formulario principal de la Encuesta de Satisfacción.
-// Divide el formulario en 3 secciones visuales:
-//   1. Datos personales
-//   2. Calificaciones (ratings 1-5)
-//   3. Comentarios libres
-// Maneja validación, estados y envío al backend GraphQL.
+// Diferencias con la versión MariaDB:
+//   - Campo `id_servicio` (select dinámico desde API)
+//   - Sin campo `servicio_utilizado` (texto libre)
+//   - Carga la lista de servicios al montar el componente
 // ------------------------------------------------------------
 
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { useRouter }           from 'next/navigation';
 
 import FormField    from './FormField';
 import RatingInput  from './RatingInput';
 import ProgressBar  from './ProgressBar';
-import { enviarEncuesta } from '../services/graphqlClient';
+import { fetchServicios, enviarEncuesta } from '../services/graphqlClient';
 
-// ── Valores iniciales del formulario ─────────────────────────
-const INITIAL_STATE = {
+// ── Estado inicial del formulario ────────────────────────────
+const INITIAL = {
+  id_servicio:             '',
   nombre:                  '',
   correo:                  '',
   telefono:                '',
-  servicio_utilizado:      '',
   fecha_servicio:          '',
   calidad_servicio:        0,
   tiempo_atencion:         0,
@@ -34,100 +33,95 @@ const INITIAL_STATE = {
   sugerencias:             '',
 };
 
-// ── Validaciones por campo ────────────────────────────────────
+// ── Validaciones ─────────────────────────────────────────────
 function validar(data) {
-  const errors = {};
-  const emailRx = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const telRx   = /^[+\d\s\-()]{7,20}$/;
+  const errs  = {};
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const tel   = /^[+\d\s\-()]{7,20}$/;
 
+  if (!data.id_servicio)
+    errs.id_servicio = 'Selecciona el servicio que evaluarás.';
   if (!data.nombre.trim())
-    errors.nombre = 'El nombre es obligatorio.';
-
+    errs.nombre = 'El nombre es obligatorio.';
   if (!data.correo.trim())
-    errors.correo = 'El correo es obligatorio.';
-  else if (!emailRx.test(data.correo))
-    errors.correo = 'Ingresa un correo válido (ejemplo@dominio.com).';
-
+    errs.correo = 'El correo es obligatorio.';
+  else if (!email.test(data.correo))
+    errs.correo = 'Ingresa un correo válido (ejemplo@dominio.com).';
   if (!data.telefono.trim())
-    errors.telefono = 'El teléfono es obligatorio.';
-  else if (!telRx.test(data.telefono))
-    errors.telefono = 'Ingresa un número de teléfono válido.';
-
-  if (!data.servicio_utilizado.trim())
-    errors.servicio_utilizado = 'El servicio utilizado es obligatorio.';
-
+    errs.telefono = 'El teléfono es obligatorio.';
+  else if (!tel.test(data.telefono))
+    errs.telefono = 'Ingresa un número de teléfono válido.';
   if (!data.fecha_servicio)
-    errors.fecha_servicio = 'Selecciona la fecha del servicio.';
+    errs.fecha_servicio = 'Indica la fecha en que recibiste el servicio.';
+  if (!data.calidad_servicio)
+    errs.calidad_servicio = 'Selecciona una calificación.';
+  if (!data.tiempo_atencion)
+    errs.tiempo_atencion = 'Selecciona una calificación.';
+  if (!data.amabilidad_personal)
+    errs.amabilidad_personal = 'Selecciona una calificación.';
+  if (!data.facilidad_uso)
+    errs.facilidad_uso = 'Selecciona una calificación.';
+  if (!data.probabilidad_recomendar)
+    errs.probabilidad_recomendar = 'Selecciona una calificación.';
 
-  if (data.calidad_servicio === 0)
-    errors.calidad_servicio = 'Selecciona una calificación.';
-  if (data.tiempo_atencion === 0)
-    errors.tiempo_atencion = 'Selecciona una calificación.';
-  if (data.amabilidad_personal === 0)
-    errors.amabilidad_personal = 'Selecciona una calificación.';
-  if (data.facilidad_uso === 0)
-    errors.facilidad_uso = 'Selecciona una calificación.';
-  if (data.probabilidad_recomendar === 0)
-    errors.probabilidad_recomendar = 'Selecciona una calificación.';
-
-  return errors;
+  return errs;
 }
 
-// ── Definición de secciones para el ProgressBar ──────────────
-const SECCIONES = ['Datos personales', 'Calificaciones', 'Comentarios'];
+const SECCIONES = ['Servicio & datos', 'Calificaciones', 'Comentarios'];
 
 // ── Componente ───────────────────────────────────────────────
 export default function EncuestaForm() {
   const router = useRouter();
 
-  const [form,    setForm]    = useState(INITIAL_STATE);
-  const [errors,  setErrors]  = useState({});
-  const [loading, setLoading] = useState(false);
-  const [apiError, setApiError] = useState('');
+  const [form,      setForm]      = useState(INITIAL);
+  const [errors,    setErrors]    = useState({});
+  const [loading,   setLoading]   = useState(false);
+  const [apiError,  setApiError]  = useState('');
+  const [servicios, setServicios] = useState([]);
+  const [loadingSvc, setLoadingSvc] = useState(true);
 
-  // Progreso visual según campos completados
-  const seccion = form.fecha_servicio ? 3
-    : form.nombre ? 2
-    : 1;
+  // ── Cargar servicios al montar ───────────────────────────
+  useEffect(() => {
+    fetchServicios()
+      .then((data) => setServicios(data))
+      .catch(() => setApiError('No se pudo cargar la lista de servicios. Verifica que el servidor esté activo.'))
+      .finally(() => setLoadingSvc(false));
+  }, []);
 
-  // ── Handlers genéricos ──────────────────────────────────────
+  // Progreso visual
+  const seccion = form.fecha_servicio ? 3 : form.nombre ? 2 : 1;
 
+  // ── Handlers ────────────────────────────────────────────
   function handleChange(e) {
     const { name, value } = e.target;
-    setForm(prev => ({ ...prev, [name]: value }));
-    // Limpiar error al escribir
-    if (errors[name]) setErrors(prev => ({ ...prev, [name]: '' }));
+    setForm(p => ({ ...p, [name]: value }));
+    if (errors[name]) setErrors(p => ({ ...p, [name]: '' }));
   }
 
-  function handleRating(field, value) {
-    setForm(prev => ({ ...prev, [field]: value }));
-    if (errors[field]) setErrors(prev => ({ ...prev, [field]: '' }));
+  function handleRating(field, val) {
+    setForm(p => ({ ...p, [field]: val }));
+    if (errors[field]) setErrors(p => ({ ...p, [field]: '' }));
   }
 
-  // ── Submit ──────────────────────────────────────────────────
-
+  // ── Submit ──────────────────────────────────────────────
   async function handleSubmit(e) {
     e.preventDefault();
     setApiError('');
 
-    // Validar todos los campos
     const errs = validar(form);
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
-      // Hacer scroll al primer error
-      const firstErrorId = Object.keys(errs)[0];
-      document.getElementById(firstErrorId)?.focus();
+      document.getElementById(Object.keys(errs)[0])?.focus();
       return;
     }
 
     setLoading(true);
     try {
-      // Preparar input: convertir ratings a Int y limpiar strings
       const input = {
+        id_servicio:             parseInt(form.id_servicio, 10),
         nombre:                  form.nombre.trim(),
         correo:                  form.correo.trim(),
         telefono:                form.telefono.trim(),
-        servicio_utilizado:      form.servicio_utilizado.trim(),
         fecha_servicio:          form.fecha_servicio,
         calidad_servicio:        Number(form.calidad_servicio),
         tiempo_atencion:         Number(form.tiempo_atencion),
@@ -138,12 +132,11 @@ export default function EncuestaForm() {
         sugerencias:             form.sugerencias.trim() || null,
       };
 
-      const resultado = await enviarEncuesta(input);
-
-      // Redirigir a la página de confirmación con el ID de encuesta
-      router.push(`/confirmacion?id=${resultado.id}&nombre=${encodeURIComponent(resultado.nombre)}`);
+      const result = await enviarEncuesta(input);
+      router.push(
+        `/confirmacion?id=${result.id}&nombre=${encodeURIComponent(result.nombre)}&servicio=${encodeURIComponent(result.nombre_servicio)}`
+      );
     } catch (err) {
-      console.error('Error al enviar encuesta:', err);
       setApiError(
         err?.response?.errors?.[0]?.message ||
         'Ocurrió un error al enviar tu encuesta. Intenta de nuevo más tarde.'
@@ -153,103 +146,95 @@ export default function EncuestaForm() {
     }
   }
 
-  // ── Render ──────────────────────────────────────────────────
-
+  // ── Render ──────────────────────────────────────────────
   return (
     <div className="form-card animate-scale-in">
 
-      {/* ── Encabezado del formulario ── */}
-      <div className="px-8 pt-8 pb-6 bg-gradient-to-br from-brand-600 to-brand-800">
-        <span className="inline-block text-brand-200 text-xs font-semibold uppercase tracking-widest mb-2">
+      {/* ── Header ── */}
+      <div className="px-8 pt-8 pb-7 bg-gradient-to-br from-brand-700 to-brand-950 relative overflow-hidden">
+        {/* Decoración geométrica */}
+        <div className="absolute -top-10 -right-10 w-48 h-48 rounded-full bg-brand-600/30 blur-2xl pointer-events-none" />
+        <div className="absolute bottom-0 left-1/2 w-64 h-16 bg-brand-500/10 blur-xl pointer-events-none" />
+
+        <span className="relative inline-block text-brand-300 text-[11px] font-bold uppercase tracking-widest mb-3">
           Tu opinión nos importa
         </span>
         <h1
-          className="text-white leading-tight mb-1"
-          style={{ fontFamily: 'var(--font-display)', fontSize: '1.6rem', fontWeight: 500 }}
+          className="relative text-white mb-1 leading-snug"
+          style={{ fontFamily: 'var(--font-display)', fontSize: '1.65rem', fontWeight: 400 }}
         >
           Encuesta de Satisfacción
         </h1>
-        <p className="text-brand-200 text-sm">
-          Completa los siguientes campos — solo toma 2 minutos.
+        <p className="relative text-brand-300 text-sm">
+          Solo toma 2 minutos · Tus respuestas son confidenciales
         </p>
       </div>
 
-      {/* ── Barra de progreso ── */}
-      <div className="px-8 pt-6">
+      {/* ── Progreso ── */}
+      <div className="px-8 pt-7">
         <ProgressBar current={seccion} total={3} labels={SECCIONES} />
       </div>
 
       {/* ── Formulario ── */}
       <form onSubmit={handleSubmit} noValidate className="px-8 pb-8 space-y-8">
 
-        {/* ╔══ SECCIÓN 1: Datos personales ══╗ */}
-        <fieldset className="form-section space-y-4">
-          <legend className="section-title">1. Datos personales</legend>
+        {/* ╔══ SECCIÓN 1: Servicio y datos personales ══╗ */}
+        <fieldset className="form-divider space-y-5">
+          <legend className="section-title">1. Servicio y datos personales</legend>
+
+          {/* Selector de servicio — dato principal de la relación */}
+          <FormField
+            label="Servicio evaluado"
+            id="id_servicio"
+            required
+            value={form.id_servicio}
+            onChange={handleChange}
+            error={errors.id_servicio}
+            disabled={loading || loadingSvc}
+            options={servicios.map((s) => ({
+              value: s.id_servicio,
+              label: `${s.nombre_servicio}${s.categoria ? ` — ${s.categoria}` : ''}`,
+            }))}
+          />
+
+          {loadingSvc && (
+            <p className="text-xs text-slate-400 -mt-2 flex items-center gap-1.5">
+              <svg className="w-3 h-3 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}>
+                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" />
+              </svg>
+              Cargando servicios…
+            </p>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField
-              label="Nombre completo"
-              id="nombre"
-              required
-              value={form.nombre}
-              onChange={handleChange}
-              error={errors.nombre}
-              placeholder="Ana García"
-              disabled={loading}
+              label="Nombre completo" id="nombre" required
+              value={form.nombre} onChange={handleChange}
+              error={errors.nombre} placeholder="Ana García" disabled={loading}
             />
             <FormField
-              label="Correo electrónico"
-              id="correo"
-              type="email"
-              required
-              value={form.correo}
-              onChange={handleChange}
-              error={errors.correo}
-              placeholder="ana@ejemplo.com"
-              disabled={loading}
+              label="Correo electrónico" id="correo" type="email" required
+              value={form.correo} onChange={handleChange}
+              error={errors.correo} placeholder="ana@ejemplo.com" disabled={loading}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField
-              label="Teléfono"
-              id="telefono"
-              type="tel"
-              required
-              value={form.telefono}
-              onChange={handleChange}
-              error={errors.telefono}
-              placeholder="55 1234 5678"
-              disabled={loading}
+              label="Teléfono" id="telefono" type="tel" required
+              value={form.telefono} onChange={handleChange}
+              error={errors.telefono} placeholder="55 1234 5678" disabled={loading}
             />
             <FormField
-              label="Servicio utilizado"
-              id="servicio_utilizado"
-              required
-              value={form.servicio_utilizado}
-              onChange={handleChange}
-              error={errors.servicio_utilizado}
-              placeholder="Ej. Soporte técnico, Consultoría…"
-              disabled={loading}
-            />
-          </div>
-
-          <div className="max-w-xs">
-            <FormField
-              label="Fecha del servicio"
-              id="fecha_servicio"
-              type="date"
-              required
-              value={form.fecha_servicio}
-              onChange={handleChange}
-              error={errors.fecha_servicio}
-              disabled={loading}
+              label="Fecha del servicio" id="fecha_servicio" type="date" required
+              value={form.fecha_servicio} onChange={handleChange}
+              error={errors.fecha_servicio} disabled={loading}
             />
           </div>
         </fieldset>
 
         {/* ╔══ SECCIÓN 2: Calificaciones ══╗ */}
-        <fieldset className="form-section space-y-5">
+        <fieldset className="form-divider space-y-5">
           <legend className="section-title">2. Calificaciones (1 = Muy malo · 5 = Excelente)</legend>
 
           {[
@@ -261,8 +246,7 @@ export default function EncuestaForm() {
           ].map(({ field, label }) => (
             <div key={field}>
               <label className="field-label">
-                {label}
-                <span className="ml-1 text-red-400" aria-hidden="true">*</span>
+                {label} <span className="text-red-400">*</span>
               </label>
               <RatingInput
                 name={field}
@@ -272,7 +256,7 @@ export default function EncuestaForm() {
                 disabled={loading}
               />
               {errors[field] && (
-                <p className="field-error-msg" role="alert">
+                <p className="field-error" role="alert">
                   <span aria-hidden="true">⚠</span> {errors[field]}
                 </p>
               )}
@@ -285,67 +269,45 @@ export default function EncuestaForm() {
           <legend className="section-title">3. Tus comentarios</legend>
 
           <FormField
-            label="Comentarios"
-            id="comentarios"
-            textarea
-            value={form.comentarios}
-            onChange={handleChange}
-            error={errors.comentarios}
+            label="Comentarios" id="comentarios" textarea
+            value={form.comentarios} onChange={handleChange}
+            error={errors.comentarios} disabled={loading}
             placeholder="¿Qué te gustó? ¿Hubo algo que no funcionó como esperabas?"
-            disabled={loading}
           />
-
           <FormField
-            label="Sugerencias"
-            id="sugerencias"
-            textarea
-            value={form.sugerencias}
-            onChange={handleChange}
-            error={errors.sugerencias}
+            label="Sugerencias" id="sugerencias" textarea
+            value={form.sugerencias} onChange={handleChange}
+            error={errors.sugerencias} disabled={loading}
             placeholder="¿Cómo podríamos mejorar nuestro servicio?"
-            disabled={loading}
           />
         </fieldset>
 
-        {/* ── Error de API ── */}
+        {/* ── Error API ── */}
         {apiError && (
-          <div
-            className="flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm"
-            role="alert"
-          >
-            <span className="text-lg leading-none mt-0.5">⚠</span>
+          <div className="flex gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm" role="alert">
+            <span className="text-base shrink-0 mt-0.5">⚠</span>
             <p>{apiError}</p>
           </div>
         )}
 
-        {/* ── Botón de envío ── */}
+        {/* ── Botón enviar ── */}
         <div className="flex items-center justify-between pt-2 border-t border-slate-100">
           <p className="text-xs text-slate-400">
             <span className="text-red-400">*</span> Campos obligatorios
           </p>
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary min-w-[160px]"
-          >
+          <button type="submit" disabled={loading || loadingSvc} className="btn-primary">
             {loading ? (
               <>
-                <svg
-                  className="w-4 h-4 animate-spin"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                  <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" />
                 </svg>
                 Enviando…
               </>
             ) : (
               <>
                 Enviar encuesta
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                  <path d="M5 12h14M12 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14M12 5l7 7-7 7" />
                 </svg>
               </>
             )}

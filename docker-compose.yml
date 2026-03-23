@@ -1,0 +1,79 @@
+# docker-compose.yml
+# ---------------------------------------------------------------
+# Levanta 3 servicios en contenedores:
+#   1. sqlserver  — SQL Server 2022
+#   2. backend    — API GraphQL (Node.js + Apollo)
+#   3. frontend   — Next.js
+#
+# Uso rápido:
+#   docker-compose up --build       ← primera vez (construye imágenes)
+#   docker-compose up               ← veces siguientes
+#   docker-compose down             ← detener
+#   docker-compose down -v          ← detener y borrar datos de BD
+# ---------------------------------------------------------------
+
+services:
+
+  # ── 1. SQL Server 2022 ──────────────────────────────────────
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: encuesta_sqlserver
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Encuesta@1234"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1433:1433"          # expuesto al host para herramientas como SSMS
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Encuesta@1234' -Q 'SELECT 1' -No -C || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s     # SQL Server tarda ~30s en arrancar
+
+  # ── 2. Backend (Apollo Server GraphQL) ──────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: encuesta_backend
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy   # espera a que SQL Server esté listo
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DB_HOST: sqlserver             # nombre del servicio en la red Docker
+      DB_PORT: 1433
+      DB_NAME: encuesta_db
+      DB_USER: sa
+      DB_PASSWORD: "Encuesta@1234"
+      DB_INSTANCE: ""
+      DB_WINDOWS_AUTH: "false"
+    ports:
+      - "4000:4000"          # expuesto al host para el frontend (browser)
+
+  # ── 3. Frontend (Next.js) ───────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Esta variable se inyecta en BUILD TIME para Next.js
+        # El browser hace las peticiones a localhost:4000 (puerto expuesto del backend)
+        NEXT_PUBLIC_GRAPHQL_URL: "http://localhost:4000/"
+    container_name: encuesta_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+# ── Volúmenes persistentes ───────────────────────────────────
+volumes:
+  sqlserver_data:
+    driver: local

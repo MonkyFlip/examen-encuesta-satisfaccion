@@ -1,85 +1,70 @@
 // components/FormField.jsx
-// ------------------------------------------------------------
-// Componente reutilizable para campos de formulario.
-// Maneja: label, input/textarea, mensajes de error y estado.
-// ------------------------------------------------------------
-
 'use client';
 
 /**
- * @param {Object}    props
- * @param {string}    props.label       — Etiqueta visible del campo
- * @param {string}    props.id          — ID único (vincula label con input)
- * @param {string}    [props.type]      — Tipo HTML del input (default: "text")
- * @param {string}    [props.error]     — Mensaje de error (vacío = sin error)
- * @param {boolean}   [props.required]  — Marca campo como requerido
- * @param {boolean}   [props.textarea]  — Renderiza textarea en lugar de input
- * @param {boolean}   [props.disabled]  — Deshabilita el campo
- * @param {string}    [props.placeholder]
- * @param {*}         props.value
- * @param {Function}  props.onChange
+ * Campo de formulario reutilizable: input, select o textarea.
+ *
+ * @param {string}   label
+ * @param {string}   id
+ * @param {string}   [type]       — input type (default: "text")
+ * @param {string}   [error]      — mensaje de error
+ * @param {boolean}  [required]
+ * @param {boolean}  [textarea]   — renderiza <textarea>
+ * @param {boolean}  [disabled]
+ * @param {string}   [placeholder]
+ * @param {*}        value
+ * @param {Function} onChange
+ * @param {Array}    [options]    — [{value, label}] para <select>
  */
 export default function FormField({
-  label,
-  id,
-  type = 'text',
-  error,
-  required,
-  textarea,
-  disabled,
-  placeholder,
-  value,
-  onChange,
+  label, id, type = 'text', error, required,
+  textarea, disabled, placeholder, value, onChange, options,
 }) {
-  const baseClass = [
-    'field-input',
-    error ? 'field-input-error' : '',
-  ].join(' ');
+  const cls = ['field-input', error ? 'field-input-error' : ''].join(' ');
 
   return (
-    <div className="space-y-1">
-      {/* Label */}
+    <div className="space-y-1.5">
       <label htmlFor={id} className="field-label">
         {label}
-        {required && (
-          <span className="ml-1 text-red-400" aria-hidden="true">*</span>
-        )}
+        {required && <span className="ml-1 text-red-400">*</span>}
       </label>
 
-      {/* Input o Textarea */}
-      {textarea ? (
-        <textarea
-          id={id}
-          name={id}
-          value={value}
-          onChange={onChange}
+      {options ? (
+        // ── Select ──────────────────────────────────────────
+        <select
+          id={id} name={id} value={value} onChange={onChange}
           disabled={disabled}
-          placeholder={placeholder}
-          rows={4}
           aria-invalid={!!error}
-          aria-describedby={error ? `${id}-error` : undefined}
-          className={`${baseClass} resize-none`}
+          className={cls}
+        >
+          <option value="">— Selecciona una opción —</option>
+          {options.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      ) : textarea ? (
+        // ── Textarea ─────────────────────────────────────────
+        <textarea
+          id={id} name={id} value={value} onChange={onChange}
+          disabled={disabled} placeholder={placeholder} rows={4}
+          aria-invalid={!!error}
+          className={`${cls} resize-none`}
         />
       ) : (
+        // ── Input ─────────────────────────────────────────────
         <input
-          id={id}
-          name={id}
-          type={type}
-          value={value}
-          onChange={onChange}
-          disabled={disabled}
-          placeholder={placeholder}
+          id={id} name={id} type={type} value={value}
+          onChange={onChange} disabled={disabled} placeholder={placeholder}
           aria-invalid={!!error}
-          aria-describedby={error ? `${id}-error` : undefined}
-          className={baseClass}
+          className={cls}
         />
       )}
 
-      {/* Mensaje de error con ícono */}
       {error && (
-        <p id={`${id}-error`} className="field-error-msg" role="alert">
-          <span aria-hidden="true">⚠</span>
-          {error}
+        <p className="field-error" role="alert">
+          <span aria-hidden="true">⚠</span> {error}
         </p>
       )}
     </div>
